@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Blue Cargo</title>
+<style>
+body{font-family:Arial;background:#f4f6f8;margin:0;padding:0;}
+header{background:#0a3d62;color:#fff;padding:15px;text-align:center;}
+.container{padding:20px;}
+.card{background:#fff;padding:15px;margin-bottom:15px;border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,0.1);}
+input,select,button{width:100%;padding:8px;margin:5px 0;border-radius:4px;border:1px solid #ccc;box-sizing:border-box;}
+button{background:#0a3d62;color:#fff;border:none;cursor:pointer;}
+button:hover{background:#0652DD}
+.hidden{display:none;}
+table{width:100%;border-collapse:collapse;}
+td,th{border:1px solid #ccc;padding:6px;text-align:center;}
+img{max-width:100px;}
+</style>
+</head>
+<body>
+<header>
+<h2>🚚 BLUE CARGO</h2>
+</header>
+
+<div class="container">
+
+<!-- CLIENT REGISTRATION -->
+<div class="card" id="registerBox">
+<h3>Клиент тіркелу</h3>
+<input id="regPhone" placeholder="Телефон">
+<input id="regPass" type="password" placeholder="Пароль">
+<input id="regAddress" placeholder="Қытай адресі">
+<button onclick="registerClient()">Тіркелу</button>
+</div>
+
+<!-- LOGIN -->
+<div class="card" id="loginBox">
+<h3>Кіру</h3>
+<input id="login" placeholder="Телефон немесе admin">
+<input id="password" type="password" placeholder="Пароль">
+<button onclick="login()">Кіру</button>
+</div>
+
+<!-- ADMIN PANEL -->
+<div class="card hidden" id="adminPanel">
+<h3>Админ панель</h3>
+<button onclick="logout()">Шығу</button>
+
+<h4>Клиенттер</h4>
+<table>
+<thead><tr><th>ID</th><th>Телефон</th><th>Адрес</th><th>Трек саны</th></tr></thead>
+<tbody id="clientList"></tbody>
+</table>
+
+<h4>Трек қосу</h4>
+<input id="trackClientId" placeholder="Client ID">
+<input id="trackNum" placeholder="Трек номерді енгізіңіз">
+<input id="trackDesc" placeholder="Описание">
+<select id="trackStatus">
+<option>Қытайда</option>
+<option>Жолда</option>
+<option>Келді</option>
+<option>Алынды</option>
+</select>
+<input type="file" id="trackPhoto">
+<button onclick="addTrack()">Трек қосу</button>
+
+<h4>Трек іздеу / статус өзгерту</h4>
+<input id="adminSearchTrack" placeholder="Трек номерді іздеу">
+<button onclick="adminSearchTrack()">Іздеу</button>
+<div id="adminTrackResult"></div>
+
+<h4>Клиент адресін өзгерту (тек админ)</h4>
+<input id="editClientId" placeholder="Client ID">
+<input id="editAddress" placeholder="Жаңа Қытай адресі">
+<button onclick="updateClientAddress()">Өзгерту</button>
+
+<h4>Клиент ID өзгерту (тек админ)</h4>
+<input id="editClientIdOld" placeholder="Ескі Client ID">
+<input id="editClientIdNew" placeholder="Жаңа Client ID">
+<button onclick="updateClientID()">ID өзгерту</button>
+</div>
+
+<!-- CLIENT PANEL -->
+<div class="card hidden" id="clientPanel">
+<h3>Клиент кабинет</h3>
+<button onclick="logout()">Шығу</button>
+<p><b>ID:</b> <span id="cid"></span></p>
+<p><b>Қытай адресі:</b></p>
+<input id="addr" readonly>
+<button onclick="copyAddr()">Копировать</button>
+
+<h4>Менің тректерім</h4>
+<table>
+<thead><tr><th>Трек</th><th>Описание</th><th>Статус</th><th>Фото</th></tr></thead>
+<tbody id="myTracks"></tbody>
+</table>
+
+<h4>Жаңа трек қосу</h4>
+<input id="myTrackNum" placeholder="Трек номерді енгізіңіз">
+<input id="myTrackDesc" placeholder="Описание">
+<button onclick="clientAddTrack()">Қосу</button>
+</div>
+
+</div>
+
+<script>
+// ADMIN SETTINGS
+let admin={login:"admin",pass:"admin"};
+let clients=JSON.parse(localStorage.getItem("clients"))||[];
+let current=null;
+function save(){localStorage.setItem("clients",JSON.stringify(clients));}
+
+// GENERATE 5-DIGIT CLIENT ID
+function generateClientID(){
+  let id;
+  do{
+    id = Math.floor(10000 + Math.random() * 90000); // 5 таңбалы сан
+  } while(clients.find(c=>c.id==id));
+  return id;
+}
+
+// CLIENT REGISTRATION
+function registerClient(){
+ let phone=document.getElementById('regPhone').value;
+ let pass=document.getElementById('regPass').value;
+ let address=document.getElementById('regAddress').value;
+ if(!phone||!pass) return alert("Телефон және пароль енгізіңіз");
+ if(clients.find(c=>c.phone===phone)) return alert("Бұл телефон тіркелген");
+ let id=generateClientID();
+ clients.push({id,phone,pass,address,tracks:[]});
+ save();
+ alert("Тіркелу сәтті өтті! ID: "+id);
+ document.getElementById('regPhone').value="";
+ document.getElementById('regPass').value="";
+ document.getElementById('regAddress').value="";
+}
+
+// LOGIN
+function login(){
+ let l=document.getElementById('login').value;
+ let p=document.getElementById('password').value;
+ if(l===admin.login&&p===admin.pass){
+  document.getElementById('loginBox').classList.add("hidden");
+  document.getElementById('registerBox').classList.add("hidden");
+  document.getElementById('adminPanel').classList.remove("hidden");
+  renderClients();
+  return;
+ }
+ let c=clients.find(x=>x.phone===l&&x.pass===p);
+ if(c){
+  current=c;
+  document.getElementById('loginBox').classList.add("hidden");
+  document.getElementById('registerBox').classList.add("hidden");
+  document.getElementById('clientPanel').classList.remove("hidden");
+  document.getElementById('cid').innerText=c.id;
+  document.getElementById('addr').value=c.address;
+  renderMyTracks();
+ }
+}
+
+// LOGOUT
+function logout(){location.reload();}
+
+// ADMIN FUNCTIONS
+function renderClients(){
+ let list=document.getElementById('clientList');
+ list.innerHTML="";
+ clients.forEach(c=>{
+  list.innerHTML+=`<tr>
+<td>${c.id}</td>
+<td>${c.phone}</td>
+<td>${c.address}</td>
+<td>${c.tracks.length}</td>
+</tr>`;
+ });
+}
+
+function addTrack(){
+ let clientId=document.getElementById('trackClientId').value;
+ let client=clients.find(x=>x.id==clientId);
+ if(!client) return alert("Client табылмады!");
+ let photoInput=document.getElementById('trackPhoto');
+ let photo = "";
+ if(photoInput.files.length>0){
+   const reader = new FileReader();
+   reader.onload = function(e){ photo=e.target.result; finishAddTrack(client,photo); };
+   reader.readAsDataURL(photoInput.files[0]);
+ } else { finishAddTrack(client,photo); }
+}
+
+function finishAddTrack(client,photo){
+ client.tracks.push({
+  num: document.getElementById('trackNum').value,
+  desc: document.getElementById('trackDesc').value,
+  status: document.getElementById('trackStatus').value,
+  photo: photo,
+  history: [{status: document.getElementById('trackStatus').value, date: new Date().toLocaleString()}]
+ });
+ save();
+ renderClients();
+ document.getElementById('trackNum').value="";
+ document.getElementById('trackDesc').value="";
+ document.getElementById('trackPhoto').value="";
+ alert("Трек қосылды!");
+}
+
+// ADMIN SEARCH & UPDATE STATUS
+let foundClient=null,foundTrack=null;
+function adminSearchTrack(){
+ const num=document.getElementById("adminSearchTrack").value;
+ const box=document.getElementById("adminTrackResult");
+ box.innerHTML="";
+ foundClient=null; foundTrack=null;
+ for(let c of clients){
+  let t=c.tracks.find(x=>x.num===num);
+  if(t){ foundClient=c; foundTrack=t;
+   let historyHTML=t.history.map(h=>`<li>${h.date}: ${h.status}</li>`).join("");
+   box.innerHTML=`
+    <p><b>Client ID:</b>${c.id}</p>
+    <p><b>Описание:</b> ${t.desc}</p>
+    <p><b>Статус:</b> ${t.status}</p>
+    <select id="newStatus">
+      <option>Қытайда</option>
+      <option>Жолда</option>
+      <option>Келді</option>
+      <option>Алынды</option>
+    </select>
+    <button onclick="updateTrackStatus()">Статусты өзгерту</button>
+    <p><b>Статус тарихы:</b></p><ul>${historyHTML}</ul>
+    ${t.photo?`<img src="${t.photo}">`:''}
+   `; return;
+  }
+ }
+ box.innerHTML="<p style='color:red'>Трек табылмады</p>";
+}
+
+function updateTrackStatus(){
+ if(!foundTrack) return;
+ let newStatus=document.getElementById("newStatus").value;
+ foundTrack.status=newStatus;
+ foundTrack.history.push({status:newStatus,date:new Date().toLocaleString()});
+ save();
+ adminSearchTrack();
+ alert("Статус өзгертілді!");
+}
+
+// UPDATE CLIENT ADDRESS (ТЕК АДМИН)
+function updateClientAddress(){
+ let id=document.getElementById('editClientId').value;
+ let newAddr=document.getElementById('editAddress').value;
+ if(!id||!newAddr) return alert("ID және жаңа адрес енгізіңіз");
+ let client=clients.find(c=>c.id==id);
+ if(!client) return alert("Client табылмады!");
+ client.address=newAddr;   // Адрес өзгерді
+ save();
+ renderClients();           // Админ кестесін жаңарту
+ if(current && current.id==id) document.getElementById('addr').value=newAddr; // Клиент панелінде жаңарту
+ alert("Адрес өзгертілді!");
+}
+
+// UPDATE CLIENT ID (ТЕК АДМИН)
+function updateClientID(){
+ let oldId=document.getElementById('editClientIdOld').value;
+ let newId=document.getElementById('editClientIdNew').value;
+ if(!oldId||!newId) return alert("Ескі және жаңа ID енгізіңіз");
+ let client=clients.find(c=>c.id==oldId);
+ if(!client) return alert("Client табылмады!");
+ client.id=newId; // ID өзгерді
+ save();
+ renderClients();
+ alert("Client ID өзгертілді!");
+}
+
+// CLIENT FUNCTIONS
+function renderMyTracks(){
+ let list=document.getElementById("myTracks");
+ list.innerHTML="";
+ current.tracks.forEach(t=>{
+  list.innerHTML+=`<tr>
+<td>${t.num}</td>
+<td>${t.desc}</td>
+<td>${t.status}</td>
+<td>${t.photo?`<img src="${t.photo}">`:''}</td>
+</tr>`;
+ });
+}
+
+function clientAddTrack(){
+ let num=document.getElementById("myTrackNum").value;
+ let desc=document.getElementById("myTrackDesc").value;
+ if(!num) return alert("Трек номерді енгізіңіз");
+ current.tracks.push({num,desc,status:'Қытайда',photo:'',history:[{status:'Қытайда',date:new Date().toLocaleString()}]});
+ save(); renderMyTracks();
+ document.getElementById("myTrackNum").value="";
+ document.getElementById("myTrackDesc").value="";
+ alert("Трек қосылды!");
+}
+
+// COPY ADDRESS
+function copyAddr(){
+ let copyText=document.getElementById("addr");
+ copyText.select();
+ copyText.setSelectionRange(0,99999);
+ document.execCommand("copy");
+ alert("Адрес копировано!");
+}
+</script>
